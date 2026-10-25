@@ -63,30 +63,32 @@ if (!is_string($invoiceid) || $invoiceid === '' || strlen($invoiceid) > 255) {
 
 global $DB;
 
+// Verify the signature against every configured webhook secret before touching
+// the transaction table, so the response cannot reveal whether an invoice ID exists.
+$secrets = [];
+foreach ($DB->get_records('payment_gateways', ['gateway' => 'btcpay', 'enabled' => 1]) as $gateway) {
+    $gatewayconfig = json_decode($gateway->config ?? '', true);
+    if (is_array($gatewayconfig) && !empty($gatewayconfig['btcpay_webhook_secret'])
+            && is_string($gatewayconfig['btcpay_webhook_secret'])) {
+        $secrets[$gatewayconfig['btcpay_webhook_secret']] = true;
+    }
+}
+$signaturevalid = false;
+foreach (array_keys($secrets) as $webhooksecret) {
+    if (\paygw_btcpay\client::verify_webhook_signature($rawbody, $signatureheader, $webhooksecret)) {
+        $signaturevalid = true;
+        break;
+    }
+}
+if (!$signaturevalid) {
+    http_response_code(403);
+    exit;
+}
+
 $txn = $DB->get_record('paygw_btcpay_txn', ['btcpay_invoice_id' => $invoiceid]);
 if (!$txn) {
     http_response_code(200);
     echo json_encode(['status' => 'ok']);
-    exit;
-}
-
-try {
-    $config = \core_payment\helper::get_gateway_configuration(
-        $txn->component,
-        $txn->paymentarea,
-        $txn->itemid,
-        'btcpay'
-    );
-} catch (\Throwable $e) {
-    error_log('paygw_btcpay: gateway configuration unavailable; webhook retry required.');
-    http_response_code(503);
-    echo json_encode(['status' => 'retry']);
-    exit;
-}
-
-$webhooksecret = $config['btcpay_webhook_secret'] ?? '';
-if ($webhooksecret === '' || !\paygw_btcpay\client::verify_webhook_signature($rawbody, $signatureheader, $webhooksecret)) {
-    http_response_code(403);
     exit;
 }
 
