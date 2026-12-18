@@ -22,10 +22,11 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// phpcs:ignore moodle.Files.MoodleInternal.MoodleInternalGlobalState -- config.php is loaded by paygw_btcpay_require_config().
 require_once(__DIR__ . '/lib.php');
 paygw_btcpay_require_config();
 
-// Ensure curl class is loaded (needed for BTCPay API client)
+// Ensure curl class is loaded (needed for BTCPay API client).
 require_once($CFG->libdir . '/filelib.php');
 
 require_login();

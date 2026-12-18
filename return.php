@@ -22,6 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// phpcs:ignore moodle.Files.MoodleInternal.MoodleInternalGlobalState -- config.php is loaded by paygw_btcpay_require_config().
 require_once(__DIR__ . '/lib.php');
 paygw_btcpay_require_config();
 require_login();
@@ -75,7 +76,7 @@ if ($close) {
 
 $successurl = \core_payment\helper::get_success_url($txn->component, $txn->paymentarea, $txn->itemid);
 
-// If payment is already delivered, redirect immediately
+// If payment is already delivered, redirect immediately.
 if ((int) $txn->delivered === 1) {
     redirect($successurl, get_string('payment_received', 'paygw_btcpay'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
@@ -86,7 +87,7 @@ echo html_writer::div(
     html_writer::link($successurl, get_string('returntocourse', 'paygw_btcpay'), ['class' => 'btn btn-primary']),
     'mt-3'
 );
-// Show note about webhook processing if payment is settled but not yet delivered
+// Show note about webhook processing if payment is settled but not yet delivered.
 if ($txn->btcpay_status === 'Settled' && (int) $txn->delivered === 0) {
     echo html_writer::div(
         get_string('payment_webhook_processing', 'paygw_btcpay'),
@@ -94,7 +95,7 @@ if ($txn->btcpay_status === 'Settled' && (int) $txn->delivered === 0) {
     );
 }
 
-// Add auto-refresh to continuously check if the webhook has delivered the payment
+// Add auto-refresh to continuously check if the webhook has delivered the payment.
 if ((int) $txn->delivered === 0 && !in_array($txn->btcpay_status, ['Expired', 'Invalid', 'Review'])) {
     echo html_writer::tag('script', 'setTimeout(function() { window.location.reload(); }, 10000);');
 }

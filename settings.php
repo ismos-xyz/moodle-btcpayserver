@@ -22,6 +22,4 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 // All gateway configuration is per gateway instance via add_configuration_to_gateway_form.

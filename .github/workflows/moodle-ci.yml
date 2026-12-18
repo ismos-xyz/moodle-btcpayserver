@@ -1,0 +1,164 @@
+# Moodle Plugin CI: the checks that moodle.org/plugins reviewers expect (validate, PHP lint, mess detector, code
+# checker, PHPDoc, upgrade savepoints, Mustache, Grunt) plus the plugin's PHPUnit and Behat tests.
+#
+# Every push to main, every pull request and every manual run goes through the whole matrix: each supported branch
+# from 4.5 LTS to 5.3, with a PHP version inside that branch's range and the Node version of its .nvmrc. Most jobs
+# use PostgreSQL; 4.5 also runs on MariaDB and 5.3 on MySQL, so the MySQL family is covered at both ends.
+#
+# main tracks the next Moodle release. Its job is allowed to fail (continue-on-error): upstream changes show up early
+# without turning the build red for the branches the plugin supports.
+#
+# Reference template: https://github.com/moodlehq/moodle-plugin-ci (gha.dist.yml)
+name: Moodle Plugin CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run it supersedes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.moodle-branch }}, PHP ${{ matrix.php }}, ${{ matrix.database }} ${{ matrix.db-version }}
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ matrix.experimental || false }}
+
+    # Only the database of each matrix entry starts: a service whose image is empty is skipped.
+    services:
+      postgres:
+        image: ${{ matrix.database == 'pgsql' && format('postgres:{0}', matrix.db-version) || '' }}
+        env:
+          POSTGRES_USER: 'postgres'
+          POSTGRES_HOST_AUTH_METHOD: 'trust'
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 8
+
+      mariadb:
+        image: ${{ matrix.database == 'mariadb' && format('mariadb:{0}', matrix.db-version) || '' }}
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MYSQL_CHARACTER_SET_SERVER: 'utf8mb4'
+          MYSQL_COLLATION_SERVER: 'utf8mb4_unicode_ci'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 8
+
+      mysql:
+        image: ${{ matrix.database == 'mysqli' && format('mysql:{0}', matrix.db-version) || '' }}
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 8
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # PHP and database versions inside the range each branch declares in its admin/environment.xml.
+        # PostgreSQL 16 up to 5.2 and 17 from 5.3 (its minimum); MariaDB 10.11 LTS and MySQL 8.4 LTS.
+        include:
+          - {moodle-branch: MOODLE_405_STABLE, php: '8.1', database: pgsql, db-version: '16'}
+          - {moodle-branch: MOODLE_405_STABLE, php: '8.3', database: mariadb, db-version: '10.11'}
+          - {moodle-branch: MOODLE_500_STABLE, php: '8.2', database: pgsql, db-version: '16'}
+          - {moodle-branch: MOODLE_501_STABLE, php: '8.3', database: pgsql, db-version: '16'}
+          - {moodle-branch: MOODLE_502_STABLE, php: '8.3', database: pgsql, db-version: '16'}
+          - {moodle-branch: MOODLE_503_STABLE, php: '8.4', database: pgsql, db-version: '17'}
+          - {moodle-branch: MOODLE_503_STABLE, php: '8.3', database: mysqli, db-version: '8.4'}
+          - {moodle-branch: main, php: '8.4', database: pgsql, db-version: '17', experimental: true}
+
+    steps:
+      - name: Check out plugin code
+        uses: actions/checkout@v7
+        with:
+          path: plugin
+          persist-credentials: false
+
+      # Git writes its pack files (reverse indexes included) read-only, and the grunt check copies the plugin again
+      # over an earlier copy: without write permission that copy fails.
+      - name: Let the copies of the plugin write over its git files
+        run: chmod -R u+w plugin/.git
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pgsql, mysqli, zip, gd, soap, mbstring, intl
+          ini-values: max_input_vars=5000
+          coverage: none
+
+      - name: Install moodle-plugin-ci
+        run: |
+          composer create-project -n --no-dev --prefer-dist moodlehq/moodle-plugin-ci ci ^4
+          echo "$(pwd)/ci/bin" >> "$GITHUB_PATH"
+          echo "$(pwd)/ci/vendor/bin" >> "$GITHUB_PATH"
+          sudo locale-gen en_AU.UTF-8
+          # moodle-plugin-ci installs, through nvm, the Node version of the branch's .nvmrc.
+          echo "NVM_DIR=$HOME/.nvm" >> "$GITHUB_ENV"
+
+      - name: Install Moodle (${{ matrix.moodle-branch }})
+        run: moodle-plugin-ci install --plugin=./plugin --db-host=127.0.0.1
+        env:
+          DB: ${{ matrix.database }}
+          MOODLE_BRANCH: ${{ matrix.moodle-branch }}
+
+      # The checks run even when an earlier one fails, so a single run reports them all; a cancelled run stops here.
+      - name: validate
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci validate
+
+      - name: phplint
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phplint
+
+      - name: phpmd
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpmd
+
+      - name: codechecker
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci codechecker --max-warnings 0
+
+      - name: phpdoc
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpdoc --max-warnings 0
+
+      - name: savepoints
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci savepoints
+
+      - name: mustache
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci mustache
+
+      - name: grunt
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci grunt --max-lint-warnings 0
+
+      - name: phpunit
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci phpunit --fail-on-warning
+
+      - name: behat
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci behat --profile chrome

@@ -1,23 +1,33 @@
 <?php
 // This file is part of Moodle - http://moodle.org/
+//
 // Moodle is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
 
 namespace paygw_btcpay;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\CoversClass;
 
+#[CoversClass(\paygw_btcpay\webhook\handler::class)]
 /**
  * Verify that only fully settled invoices grant access.
  *
  * @package paygw_btcpay
  * @copyright 2026 Libreria de Satoshi
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers \paygw_btcpay\webhook\handler
  */
-#[CoversClass(\paygw_btcpay\webhook\handler::class)]
 final class handler_test extends \advanced_testcase {
     /** @var \stdClass Transaction under test. */
     private $txn;
@@ -48,7 +58,14 @@ final class handler_test extends \advanced_testcase {
             'customint1' => $account->get('id'), 'cost' => 10, 'currency' => 'EUR', 'roleid' => $role->id,
         ]);
         $paymentid = \core_payment\helper::save_payment(
-            $account->get('id'), 'enrol_fee', 'fee', $itemid, $user->id, 10, 'EUR', 'btcpay'
+            $account->get('id'),
+            'enrol_fee',
+            'fee',
+            $itemid,
+            $user->id,
+            10,
+            'EUR',
+            'btcpay'
         );
         $this->txn = (object) [
             'paymentid' => $paymentid, 'component' => 'enrol_fee', 'paymentarea' => 'fee',
@@ -59,7 +76,9 @@ final class handler_test extends \advanced_testcase {
         $this->txn->id = $DB->insert_record('paygw_btcpay_txn', $this->txn);
     }
 
-    /** A confirmed partial payment must not enrol the student. */
+    /**
+     * A confirmed partial payment must not enrol the student.
+     */
     public function test_payment_settled_does_not_enrol(): void {
         \curl::mock_response(json_encode([
             'id' => 'test-invoice', 'status' => 'New', 'additionalStatus' => 'PaidPartial',
@@ -68,7 +87,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** Ignored events must not deliver using an old stored status. */
+    /**
+     * Ignored events must not deliver using an old stored status.
+     */
     public function test_unknown_event_does_not_use_stale_status(): void {
         global $DB;
         $DB->set_field('paygw_btcpay_txn', 'btcpay_status', 'Settled', ['id' => $this->txn->id]);
@@ -89,11 +110,15 @@ final class handler_test extends \advanced_testcase {
         \curl::mock_response(json_encode($invoice));
         webhook\handler::process_webhook(['type' => 'InvoiceSettled', 'invoiceId' => 'test-invoice'], 'test-invoice');
         $this->assert_access($deliver);
-        $this->assertSame($deliver ? 'Settled' : 'Review',
-            $DB->get_field('paygw_btcpay_txn', 'btcpay_status', ['id' => $this->txn->id]));
+        $this->assertSame(
+            $deliver ? 'Settled' : 'Review',
+            $DB->get_field('paygw_btcpay_txn', 'btcpay_status', ['id' => $this->txn->id])
+        );
     }
 
-    /** Invoice API responses, including malformed and mismatched responses. */
+    /**
+     * Invoice API responses, including malformed and mismatched responses.
+     */
     public static function invoice_states(): array {
         $invoice = ['id' => 'test-invoice', 'status' => 'Settled', 'additionalStatus' => 'None',
             'amount' => '10', 'currency' => 'EUR'];
@@ -116,7 +141,9 @@ final class handler_test extends \advanced_testcase {
         ];
     }
 
-    /** An API decoding failure must leave delivery retryable. */
+    /**
+     * An API decoding failure must leave delivery retryable.
+     */
     public function test_verification_failure_does_not_enrol_and_can_retry(): void {
         \curl::mock_response('not-json');
         try {
@@ -131,7 +158,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(true);
     }
 
-    /** Arbitrary payload status must not override a payment-level event. */
+    /**
+     * Arbitrary payload status must not override a payment-level event.
+     */
     public function test_payment_event_cannot_override_status(): void {
         \curl::mock_response(json_encode([
             'id' => 'test-invoice', 'status' => 'New', 'additionalStatus' => 'PaidPartial',
@@ -142,7 +171,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** Existing early-delivery configuration must not bypass settlement verification. */
+    /**
+     * Existing early-delivery configuration must not bypass settlement verification.
+     */
     public function test_legacy_processing_configuration_does_not_enrol(): void {
         global $DB;
         $gateway = $DB->get_record('payment_gateways', ['gateway' => 'btcpay'], '*', MUST_EXIST);
@@ -154,7 +185,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** A response belonging to another invoice must never grant access. */
+    /**
+     * A response belonging to another invoice must never grant access.
+     */
     public function test_mismatched_invoice_is_rejected(): void {
         \curl::mock_response(json_encode(['id' => 'other-invoice', 'status' => 'Settled', 'additionalStatus' => 'None',
             'amount' => '10', 'currency' => 'EUR']));
@@ -166,7 +199,9 @@ final class handler_test extends \advanced_testcase {
         }
     }
 
-    /** Repeated valid delivery must keep one enrolment. */
+    /**
+     * Repeated valid delivery must keep one enrolment.
+     */
     public function test_duplicate_settlement_is_idempotent(): void {
         global $DB;
         \curl::mock_response(json_encode(['id' => 'test-invoice', 'status' => 'Settled', 'additionalStatus' => 'None',
@@ -197,7 +232,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** Lifecycle callbacks that may be redelivered after a settlement decision. */
+    /**
+     * Lifecycle callbacks that may be redelivered after a settlement decision.
+     */
     public static function lifecycle_events(): array {
         return [
             'created' => ['InvoiceCreated'],
@@ -207,7 +244,9 @@ final class handler_test extends \advanced_testcase {
         ];
     }
 
-    /** A review decision must still allow delivery after fresh settlement verification. */
+    /**
+     * A review decision must still allow delivery after fresh settlement verification.
+     */
     public function test_review_can_complete_after_verified_settlement(): void {
         global $DB;
         \curl::mock_response(json_encode([
@@ -243,7 +282,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** Events and invoice states observed for partial and late payments. */
+    /**
+     * Events and invoice states observed for partial and late payments.
+     */
     public static function payment_exceptions(): array {
         return [
             'partial received' => ['InvoiceReceivedPayment', 'New', 'PaidPartial'],
@@ -272,7 +313,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** Events which inspect invoices for review but never authorize delivery. */
+    /**
+     * Events which inspect invoices for review but never authorize delivery.
+     */
     public static function review_events(): array {
         return [
             'received' => ['InvoiceReceivedPayment'],
@@ -282,7 +325,9 @@ final class handler_test extends \advanced_testcase {
         ];
     }
 
-    /** A failed review lookup must propagate for retry, then classify without delivery. */
+    /**
+     * A failed review lookup must propagate for retry, then classify without delivery.
+     */
     public function test_review_lookup_failure_can_retry(): void {
         global $DB;
         \curl::mock_response('not-json');
@@ -300,7 +345,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** A payment without an amount must never be delivered, even if the invoice matches it. */
+    /**
+     * A payment without an amount must never be delivered, even if the invoice matches it.
+     */
     public function test_zero_amount_does_not_enrol(): void {
         global $DB;
         $DB->set_field('paygw_btcpay_txn', 'amount', '0', ['id' => $this->txn->id]);
@@ -311,7 +358,9 @@ final class handler_test extends \advanced_testcase {
         $this->assert_access(false);
     }
 
-    /** A payment whose amount is zero must not be created. */
+    /**
+     * A payment whose amount is zero must not be created.
+     */
     public function test_zero_amount_is_not_created(): void {
         global $DB;
         $count = $DB->count_records('payments');
@@ -327,9 +376,10 @@ final class handler_test extends \advanced_testcase {
         }
     }
 
-    /** Every configured secret must be collected once, ignoring gateways without a secret and other gateways. */
+    /**
+     * Every configured secret must be collected once, ignoring gateways without a secret and other gateways.
+     */
     public function test_webhook_secrets(): void {
-        global $DB;
         $this->assertSame([], webhook\handler::get_webhook_secrets());
         $generator = $this->getDataGenerator()->get_plugin_generator('core_payment');
         foreach ([['btcpay', 1, 'one'], ['btcpay', 0, 'two'], ['btcpay', 1, 'one'], ['paypal', 1, 'three']] as $gateway) {
@@ -341,7 +391,11 @@ final class handler_test extends \advanced_testcase {
         $this->assertEqualsCanonicalizing(['one', 'two'], webhook\handler::get_webhook_secrets());
     }
 
-    /** Check the actual course entitlement and delivery record. */
+    /**
+     * Check the actual course entitlement and delivery record.
+     *
+     * @param bool $expected Whether access must have been granted
+     */
     private function assert_access(bool $expected): void {
         global $DB;
         $this->assertSame($expected, is_enrolled($this->context, $this->txn->userid));

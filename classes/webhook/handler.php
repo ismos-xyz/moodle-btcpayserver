@@ -24,13 +24,10 @@
 
 namespace paygw_btcpay\webhook;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Processes verified webhook events and delivers orders when appropriate.
  */
 class handler {
-
     /**
      * Process an authenticated event. Exceptions must cause webhook redelivery.
      *
@@ -54,8 +51,10 @@ class handler {
             'InvoiceExpiredPaidPartial',
         ];
         // Payment-level events inspect exceptions only; they cannot authorize delivery.
-        if (!is_string($type) ||
-                ($type !== 'InvoiceSettled' && !isset($statuses[$type]) && !in_array($type, $reviewevents, true))) {
+        if (
+            !is_string($type) ||
+            ($type !== 'InvoiceSettled' && !isset($statuses[$type]) && !in_array($type, $reviewevents, true))
+        ) {
             return;
         }
 
@@ -82,21 +81,29 @@ class handler {
             }
 
             $config = \core_payment\helper::get_gateway_configuration(
-                $txn->component, $txn->paymentarea, $txn->itemid, 'btcpay'
+                $txn->component,
+                $txn->paymentarea,
+                $txn->itemid,
+                'btcpay'
             );
             $client = new \paygw_btcpay\client(
-                $config['btcpay_base_url'], $config['btcpay_api_key'], $config['btcpay_store_id']
+                $config['btcpay_base_url'],
+                $config['btcpay_api_key'],
+                $config['btcpay_store_id']
             );
             $invoice = $client->get_invoice($invoiceid);
             $additionalstatus = $invoice['additionalStatus'] ?? null;
             $fullysettled = ($invoice['status'] ?? null) === 'Settled' &&
                 in_array($additionalstatus, ['None', 'PaidOver'], true) &&
                 self::matches_transaction($invoice, $txn);
-            if (in_array($additionalstatus, ['PaidPartial', 'PaidLate'], true) ||
-                    ($type === 'InvoiceSettled' && !$fullysettled)) {
+            if (
+                in_array($additionalstatus, ['PaidPartial', 'PaidLate'], true) ||
+                ($type === 'InvoiceSettled' && !$fullysettled)
+            ) {
                 $txn->btcpay_status = 'Review';
                 $txn->timemodified = time();
                 $DB->update_record('paygw_btcpay_txn', $txn);
+                // phpcs:ignore moodle.PHP.ForbiddenFunctions.FoundWithAlternative -- Must reach the server log at any debug level.
                 error_log('paygw_btcpay: transaction ' . (int) $txn->id . ' requires manual review; delivery withheld.');
                 return;
             }
@@ -107,9 +114,15 @@ class handler {
 
             $transaction = $DB->start_delegated_transaction();
             try {
-                if (!\core_payment\helper::deliver_order(
-                    $txn->component, $txn->paymentarea, (int) $txn->itemid, (int) $txn->paymentid, (int) $txn->userid
-                )) {
+                if (
+                    !\core_payment\helper::deliver_order(
+                        $txn->component,
+                        $txn->paymentarea,
+                        (int) $txn->itemid,
+                        (int) $txn->paymentid,
+                        (int) $txn->userid
+                    )
+                ) {
                     throw new \moodle_exception('error_processing_failed', 'paygw_btcpay');
                 }
                 $txn->btcpay_status = 'Settled';

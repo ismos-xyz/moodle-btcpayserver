@@ -59,7 +59,9 @@ export const process = async(component, paymentArea, itemId) => {
         window.location.replace(returnUrl);
 
         // Return a promise that never resolves to prevent core modal from redirecting to successurl
-        return new Promise(() => {});
+        return new Promise(() => {
+            // Intentionally never settles: this page is being replaced by return.php.
+        });
     }
     const err = await getString('error_invoice_creation_failed', 'paygw_btcpay');
     return Promise.reject(err);

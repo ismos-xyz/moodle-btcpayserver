@@ -23,6 +23,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+/**
+ * Perform the post-install procedures.
+ */
 function xmldb_paygw_btcpay_install() {
     global $CFG;
 

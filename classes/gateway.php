@@ -24,13 +24,10 @@
 
 namespace paygw_btcpay;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Gateway class for BTCPay Server (static methods only).
  */
 class gateway extends \core_payment\gateway {
-
     /**
      * Returns the list of currencies that the payment gateway supports.
      *
@@ -71,11 +68,18 @@ class gateway extends \core_payment\gateway {
         $mform->addHelpButton('btcpay_webhook_secret', 'btcpay_webhook_secret', 'paygw_btcpay');
         $mform->addRule('btcpay_webhook_secret', get_string('required'), 'required', null, 'client');
 
-        $mform->addElement('static', 'btcpay_settlement_policy', get_string('btcpay_fulfill_status', 'paygw_btcpay'),
-            get_string('btcpay_settlement_policy', 'paygw_btcpay'));
+        $mform->addElement(
+            'static',
+            'btcpay_settlement_policy',
+            get_string('btcpay_fulfill_status', 'paygw_btcpay'),
+            get_string('btcpay_settlement_policy', 'paygw_btcpay')
+        );
 
-        $mform->addElement('text', 'btcpay_invoice_expiration_minutes',
-            get_string('btcpay_invoice_expiration_minutes', 'paygw_btcpay'));
+        $mform->addElement(
+            'text',
+            'btcpay_invoice_expiration_minutes',
+            get_string('btcpay_invoice_expiration_minutes', 'paygw_btcpay')
+        );
         $mform->setType('btcpay_invoice_expiration_minutes', PARAM_INT);
         $mform->setDefault('btcpay_invoice_expiration_minutes', 60);
         $mform->addHelpButton('btcpay_invoice_expiration_minutes', 'btcpay_invoice_expiration_minutes', 'paygw_btcpay');
@@ -89,8 +93,12 @@ class gateway extends \core_payment\gateway {
      * @param array $files Uploaded files
      * @param array $errors Errors (passed by reference)
      */
-    public static function validate_gateway_form(\core_payment\form\account_gateway $form,
-            \stdClass $data, array $files, array &$errors): void {
+    public static function validate_gateway_form(
+        \core_payment\form\account_gateway $form,
+        \stdClass $data,
+        array $files,
+        array &$errors
+    ): void {
         if (empty($data->enabled)) {
             return;
         }

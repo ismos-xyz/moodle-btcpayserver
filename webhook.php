@@ -22,6 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+// phpcs:ignore moodle.Files.MoodleInternal.MoodleInternalGlobalState -- config.php is loaded by paygw_btcpay_require_config().
 require_once(__DIR__ . '/lib.php');
 paygw_btcpay_require_config();
 
@@ -74,6 +75,7 @@ if ($txn) {
             'btcpay'
         );
     } catch (\Throwable $e) {
+        // phpcs:ignore moodle.PHP.ForbiddenFunctions.FoundWithAlternative -- Must reach the server log at any debug level.
         error_log('paygw_btcpay: gateway configuration unavailable; webhook retry required.');
     }
 }
@@ -107,6 +109,7 @@ if ($config === null) {
 try {
     \paygw_btcpay\webhook\handler::process_webhook($eventdata, $invoiceid);
 } catch (\Throwable $e) {
+    // phpcs:ignore moodle.PHP.ForbiddenFunctions.FoundWithAlternative -- Must reach the server log at any debug level.
     error_log('paygw_btcpay: transaction ' . (int) $txn->id . ' could not be processed; webhook retry required.');
     http_response_code(503);
     echo json_encode(['status' => 'retry']);

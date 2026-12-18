@@ -24,13 +24,10 @@
 
 namespace paygw_btcpay;
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * HTTP client for BTCPay Server Greenfield API v1.
  */
 class client {
-
     /** @var string Base URL (HTTPS) */
     protected $baseurl;
 
@@ -72,8 +69,13 @@ class client {
      * @return array Invoice object with id, checkoutLink, status
      * @throws \moodle_exception on API or network error
      */
-    public function create_invoice(float $amount, string $currency, array $metadata = [],
-            ?string $redirecturl = null, int $expirationminutes = 60): array {
+    public function create_invoice(
+        float $amount,
+        string $currency,
+        array $metadata = [],
+        ?string $redirecturl = null,
+        int $expirationminutes = 60
+    ): array {
         $url = $this->baseurl . '/api/v1/stores/' . $this->storeid . '/invoices';
 
         $body = [
@@ -92,8 +94,13 @@ class client {
         if (isset($response['id'], $response['checkoutLink'])) {
             return $response;
         }
-        throw new \moodle_exception('error_invoice_creation_failed', 'paygw_btcpay', '', null,
-            'Invalid API response: missing id or checkoutLink');
+        throw new \moodle_exception(
+            'error_invoice_creation_failed',
+            'paygw_btcpay',
+            '',
+            null,
+            'Invalid API response: missing id or checkoutLink'
+        );
     }
 
     /**
@@ -145,8 +152,12 @@ class client {
      * @return array Decoded JSON response
      * @throws \moodle_exception on error
      */
-    protected function request(string $method, string $url, ?array $body,
-            string $errorcode = 'error_invoice_creation_failed'): array {
+    protected function request(
+        string $method,
+        string $url,
+        ?array $body,
+        string $errorcode = 'error_invoice_creation_failed'
+    ): array {
         global $CFG;
         require_once($CFG->libdir . '/filelib.php');
         $curl = new \curl();
@@ -181,8 +192,13 @@ class client {
 
         $code = (int) ($info['http_code'] ?? 0);
         if ($code >= 300 && $code < 400) {
-            throw new \moodle_exception($errorcode, 'paygw_btcpay', '', null,
-                'HTTP ' . $code . ': redirects are not followed; set the BTCPay base URL to its final address');
+            throw new \moodle_exception(
+                $errorcode,
+                'paygw_btcpay',
+                '',
+                null,
+                'HTTP ' . $code . ': redirects are not followed; set the BTCPay base URL to its final address'
+            );
         }
 
         $decoded = json_decode((string) $response, true);
@@ -191,13 +207,23 @@ class client {
             $message = $validjson && is_array($decoded) && isset($decoded['message'])
                 ? $decoded['message']
                 : \core_text::substr(trim(strip_tags((string) $response)), 0, 200);
-            throw new \moodle_exception($errorcode, 'paygw_btcpay', '', null,
-                'HTTP ' . $code . ': ' . (is_string($message) ? $message : json_encode($message)));
+            throw new \moodle_exception(
+                $errorcode,
+                'paygw_btcpay',
+                '',
+                null,
+                'HTTP ' . $code . ': ' . (is_string($message) ? $message : json_encode($message))
+            );
         }
 
         if (!$validjson) {
-            throw new \moodle_exception($errorcode, 'paygw_btcpay', '', null,
-                'Invalid JSON response');
+            throw new \moodle_exception(
+                $errorcode,
+                'paygw_btcpay',
+                '',
+                null,
+                'Invalid JSON response'
+            );
         }
 
         return is_array($decoded) ? $decoded : [];

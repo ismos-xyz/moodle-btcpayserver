@@ -16,6 +16,7 @@
 
 namespace paygw_btcpay;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(client::class)]
 /**
  * Tests the BTCPay API client against a local HTTPS server.
  *
@@ -24,7 +25,6 @@ namespace paygw_btcpay;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \paygw_btcpay\client
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(client::class)]
 final class client_test extends \advanced_testcase {
     /** @var resource|null Server process */
     private $server = null;
@@ -66,7 +66,9 @@ final class client_test extends \advanced_testcase {
         parent::tearDown();
     }
 
-    /** An untrusted certificate must stop the request before the API key is sent. */
+    /**
+     * An untrusted certificate must stop the request before the API key is sent.
+     */
     public function test_untrusted_certificate_is_rejected(): void {
         $client = new client($this->baseurl, 'secret-key', 'store');
         $calls = [
@@ -84,7 +86,9 @@ final class client_test extends \advanced_testcase {
         $this->assertSame('', $this->received());
     }
 
-    /** The same server must work once its certificate is trusted. */
+    /**
+     * The same server must work once its certificate is trusted.
+     */
     public function test_trusted_certificate_is_accepted(): void {
         global $CFG;
         copy($this->dir . '/cert.pem', $CFG->dataroot . '/moodleorgca.crt');
@@ -93,7 +97,9 @@ final class client_test extends \advanced_testcase {
         $this->assertStringContainsString('Authorization: token secret-key', $this->received());
     }
 
-    /** A trusted certificate issued for another host must be rejected. */
+    /**
+     * A trusted certificate issued for another host must be rejected.
+     */
     public function test_certificate_for_another_host_is_rejected(): void {
         global $CFG;
         copy($this->dir . '/cert.pem', $CFG->dataroot . '/moodleorgca.crt');
@@ -107,7 +113,9 @@ final class client_test extends \advanced_testcase {
         }
     }
 
-    /** A redirect must fail without sending the API key to the new address. */
+    /**
+     * A redirect must fail without sending the API key to the new address.
+     */
     public function test_redirect_is_not_followed(): void {
         global $CFG;
         copy($this->dir . '/cert.pem', $CFG->dataroot . '/moodleorgca.crt');
@@ -131,7 +139,9 @@ final class client_test extends \advanced_testcase {
         return (string) file_get_contents($this->dir . '/requests.log');
     }
 
-    /** Start an HTTPS server with a self-signed certificate for localhost. */
+    /**
+     * Start an HTTPS server with a self-signed certificate for localhost.
+     */
     private function start_server(): void {
         file_put_contents($this->dir . '/openssl.cnf', implode("\n", [
             '[req]', 'distinguished_name = dn', '[dn]',
@@ -169,15 +179,19 @@ while (time() < $end) {
             file_put_contents(__DIR__ . '/requests.log', $request, FILE_APPEND);
             $body = '{"id":"test-invoice","checkoutLink":"https://localhost/i/test-invoice"}';
             $redirect = strpos($request, '/stores/redirect/') !== false;
-            fwrite($client, ($redirect ? "HTTP/1.1 302 Found\r\nLocation: /final" : 'HTTP/1.1 200 OK') . "\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) .
+            fwrite($client, ($redirect ? "HTTP/1.1 302 Found\r\nLocation: /final" : 'HTTP/1.1 200 OK') .
+                "\r\nContent-Type: application/json\r\nContent-Length: " . strlen($body) .
                 "\r\nConnection: close\r\n\r\n" . $body);
         }
     }
     fclose($client);
 }
 EOF);
-        $this->server = proc_open([PHP_BINARY, $this->dir . '/server.php'],
-            [1 => ['pipe', 'w'], 2 => ['file', $this->dir . '/server.err', 'w']], $pipes);
+        $this->server = proc_open(
+            [PHP_BINARY, $this->dir . '/server.php'],
+            [1 => ['pipe', 'w'], 2 => ['file', $this->dir . '/server.err', 'w']],
+            $pipes
+        );
         $address = trim((string) fgets($pipes[1]));
         $this->assertNotSame('', $address, 'The HTTPS server did not start.');
         $this->baseurl = 'https://localhost:' . substr($address, strrpos($address, ':') + 1);
